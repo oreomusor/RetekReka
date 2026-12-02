@@ -134,6 +134,7 @@ body{transition:background .6s}
   <div class="ans" id="nearbanner" hidden style="text-align:center;color:var(--pink);font-weight:700">💔 El ne felejts teljesen! Told feljebb a szíved.</div>
   <div style="text-align:center"><button class="chip" id="notifbtn" hidden>🔔 Értesítések bekapcsolása</button></div>
   <div style="text-align:center"><button class="chip" id="ntfybtn" hidden></button></div>
+  <div style="text-align:center;margin-top:6px"><button class="chip" id="nttest">🔧 Értesítés-teszt</button></div>
   <div class="note" id="syncnote"></div>
 </section>
 
@@ -605,10 +606,10 @@ function pushTopicOf(k,cb){var c=pushC[k];if(c&&Date.now()-c.t<60000){cb(c.v);re
 function notifyOther(title,body){
   if(!me||!base)return;var o=me==="a"?"b":"a",id=title+body,n=Date.now();
   if(pushSent[id]&&n-pushSent[id]<15000)return;pushSent[id]=n;
-  pushTopicOf(o,function(tp){if(!tp||typeof tp!=="string")return;
+  pushTopicOf(o,function(tp){if(!tp||typeof tp!=="string"){ntLog("a másik fél nincs beregisztrálva");return}
     fetch(base+"/pr/"+o+".json").then(function(r){return r.json()}).catch(function(){return 0}).then(function(v){
-      if(v&&Date.now()-v<30000)return;
-      fetch("https://ntfy.sh/",{method:"POST",body:JSON.stringify({topic:tp,title:title,message:body,tags:["heart"]})}).catch(function(){})})})}
+      var ag=Date.now()-v;if(v&&ag>-8000&&ag<30000)return;
+      fetch("https://ntfy.sh/",{method:"POST",body:JSON.stringify({topic:tp,title:title,message:body,tags:["heart"]})}).then(function(r){ntLog(r.ok?"elküldve":"HIBA HTTP "+r.status)}).catch(function(){ntLog("hálózati hiba")})})})}
 function pushHook(m,p,b){
   if(!me||b===undefined||b===null)return;var o=me==="a"?"b":"a",x=NAMES[me],q;
   if(p==="unochat"&&m==="POST"){notifyOther("🃏 UNO csevegő",x+": "+String(b.t).slice(0,80));return}
@@ -623,6 +624,13 @@ function ntReg(){
   if(!base||!me)return;var tp=ntTopic();
   if(tp&&ntReg.d!==me+tp){ntReg.d=me+tp;remote("PUT","push/"+me,tp).catch(function(){ntReg.d=""})}}
 setInterval(ntReg,10000);
+function ntLog(t){try{localStorage.setItem("rr_ntlog",new Date().toLocaleString("hu-HU")+" – "+t)}catch(e){}}
+// Ha a böngésző törölte a helyi adatot (iPhone ~7 nap után), a témát visszaállítjuk az adatbázisból, nem csinálunk újat
+var ntChecked=false;
+function ntRestore(){if(ntChecked||!base||!me)return;if(ntTopic()){ntChecked=true;return}
+  fetch(base+"/push/"+me+".json").then(function(r){return r.json()}).then(function(v){
+    if(typeof v==="string"&&v&&!ntTopic()){try{localStorage.setItem("rr_ntfy_"+me,v)}catch(e){}ntReg.d=me+v;ntUI();checkNear()}ntChecked=true}).catch(function(){})}
+setInterval(ntRestore,4000);
 function presence(){if(!base||!me||document.hidden)return;remote("PUT","pr/"+me,Date.now()).catch(function(){})}
 setInterval(presence,10000);
 document.addEventListener("visibilitychange",function(){if(!base||!me)return;if(document.hidden)remote("PUT","pr/"+me,0).catch(function(){});else presence()});
@@ -670,6 +678,18 @@ function checkNear(){
 }
 document.getElementById("notifbtn").onclick=function(){
   try{Notification.requestPermission().then(function(){checkNear()})}catch(e){}};
+document.getElementById("nttest").onclick=async function(){
+  if(!me||!base){alert("Előbb válaszd ki, hogy ki vagy.");return}
+  var o=me==="a"?"b":"a",L=[],g=function(q){return fetch(base+"/"+q+".json").then(function(r){return r.json()}).catch(function(){return"hiba"})};
+  var mine=ntTopic(),dbMe=await g("push/"+me),dbO=await g("push/"+o),pr=await g("pr/"+o),ag=Date.now()-pr;
+  L.push("Saját téma ezen az eszközön: "+(mine||"NINCS ✗"));
+  L.push("Saját téma az adatbázisban: "+(typeof dbMe==="string"?(dbMe===mine?"egyezik ✓":"ELTÉR ✗"):"NINCS ✗"));
+  L.push("A másik fél témája az adatbázisban: "+(typeof dbO==="string"?"megvan ✓":"NINCS ✗ (még nem kapcsolta be)"));
+  L.push("A másik most bent van az appban: "+(pr&&ag>-8000&&ag<30000?"igen (ilyenkor nem küldünk neki)":"nem"));
+  if(typeof dbO==="string"){try{var r=await fetch("https://ntfy.sh/",{method:"POST",body:JSON.stringify({topic:dbO,title:"RetekRéka teszt",message:NAMES[me]+" tesztet küldött 💌",tags:["heart"]})});L.push("Tesztüzenet a másiknak: "+(r.ok?"elküldve ✓":"HIBA, HTTP "+r.status))}catch(e){L.push("Tesztüzenet: hálózati hiba ✗")}}
+  var le=null;try{le=localStorage.getItem("rr_ntlog")}catch(e){}
+  if(le)L.push("Utolsó éles küldés: "+le);
+  alert(L.join("\n"))};
 // Belépéskor: minden hiányzó beállítás egy ablakban, egy kattintással
 function ntCreate(){
   var a=new Uint8Array(8);crypto.getRandomValues(a);
@@ -679,12 +699,12 @@ function ntCreate(){
   return tp}
 function setupPending(){var L=[];
   if("Notification" in window&&Notification.permission==="default")L.push(["n","🔔","Értesítések a telefonon"]);
-  if(!ntTopic())L.push(["t","📲","Háttér-értesítés akkor is, ha zárva az app"]);
+  if(ntChecked&&!ntTopic())L.push(["t","📲","Háttér-értesítés akkor is, ha zárva az app"]);
   if(spCid()&&!spHasTok())L.push(["s","🎧","Spotify összekapcsolása"]);
   return L}
 var setupShown=false;
 function setupOpen(){
-  if(setupShown||!me||document.hidden)return;
+  if(setupShown||!me||document.hidden||!ntChecked)return;
   var L=setupPending();if(!L.length)return;setupShown=true;
   document.getElementById("setlist").innerHTML=L.map(function(x){return'<div class="ans">'+x[1]+" "+x[2]+"</div>"}).join("");
   document.getElementById("setup").hidden=false}
