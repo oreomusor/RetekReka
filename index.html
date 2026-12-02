@@ -134,7 +134,7 @@ body{transition:background .6s}
   <div class="ans" id="nearbanner" hidden style="text-align:center;color:var(--pink);font-weight:700">💔 El ne felejts teljesen! Told feljebb a szíved.</div>
   <div style="text-align:center"><button class="chip" id="notifbtn" hidden>🔔 Értesítések bekapcsolása</button></div>
   <div style="text-align:center"><button class="chip" id="ntfybtn" hidden></button></div>
-  <div style="text-align:center;margin-top:6px"><button class="chip" id="nttest">🔧 Értesítés-teszt</button></div>
+  <div style="text-align:center;margin-top:6px"><button class="chip" id="nttest">🔧 Értesítés-teszt</button> <button class="chip" id="ntself">🔔 Teszt értesítés magamnak</button></div>
   <div class="note" id="syncnote"></div>
 </section>
 
@@ -631,9 +631,12 @@ function ntRestore(){if(ntChecked||!base||!me)return;if(ntTopic()){ntChecked=tru
   fetch(base+"/push/"+me+".json").then(function(r){return r.json()}).then(function(v){
     if(typeof v==="string"&&v&&!ntTopic()){try{localStorage.setItem("rr_ntfy_"+me,v)}catch(e){}ntReg.d=me+v;ntUI();checkNear()}ntChecked=true}).catch(function(){})}
 setInterval(ntRestore,4000);
-function presence(){if(!base||!me||document.hidden)return;remote("PUT","pr/"+me,Date.now()).catch(function(){})}
+function inApp(){return !document.hidden&&document.hasFocus()}
+function presence(){if(!base||!me||!inApp())return;remote("PUT","pr/"+me,Date.now()).catch(function(){})}
+function presOff(){if(base&&me)remote("PUT","pr/"+me,0).catch(function(){})}
 setInterval(presence,10000);
-document.addEventListener("visibilitychange",function(){if(!base||!me)return;if(document.hidden)remote("PUT","pr/"+me,0).catch(function(){});else presence()});
+document.addEventListener("visibilitychange",function(){if(document.hidden)presOff();else presence()});
+window.addEventListener("blur",presOff);window.addEventListener("focus",presence);
 // Helyi értesítés, ha háttérben van az oldal, és új dolog vár rád
 var todoPrev=null,TODOMSG={"q:d":"Napi kérdés vár rád","q:w":"Inkább…? (vicces): te jössz","q:r":"Inkább…? (romantikus): te jössz","g:c":"Connect 4: te jössz","g:b":"Torpedó: te jössz","g:w":"Szójáték: te jössz","g:u":"UNO: te jössz"};
 function todoNotify(T){
@@ -678,6 +681,11 @@ function checkNear(){
 }
 document.getElementById("notifbtn").onclick=function(){
   try{Notification.requestPermission().then(function(){checkNear()})}catch(e){}};
+document.getElementById("ntself").onclick=function(){
+  var tp=ntTopic();if(!tp){alert("Ezen az eszközön nincs bekapcsolva a háttér-értesítés.");return}
+  fetch("https://ntfy.sh/"+tp,{method:"POST",headers:{Delay:"15s",Title:"RetekReka teszt"},body:"Ha ezt látod, az értesítés működik 💌"})
+    .then(function(r){alert(r.ok?"Elküldtem. 15 másodperc múlva jön az értesítés. Most lépj ki az appból, vagy zárd le a telefont, és várd meg.":"Hiba, HTTP "+r.status)})
+    .catch(function(){alert("Hálózati hiba, nem sikerült elküldeni.")})};
 document.getElementById("nttest").onclick=async function(){
   if(!me||!base){alert("Előbb válaszd ki, hogy ki vagy.");return}
   var o=me==="a"?"b":"a",L=[],g=function(q){return fetch(base+"/"+q+".json").then(function(r){return r.json()}).catch(function(){return"hiba"})};
