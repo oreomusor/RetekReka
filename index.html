@@ -150,7 +150,7 @@ body{transition:background .6s}
   <div class="cal-h"><button id="prev" aria-label="Előző hónap">‹</button><strong id="title"></strong><button id="next" aria-label="Következő hónap">›</button></div>
   <div class="grid" id="grid"></div>
   <div class="next" id="nextmeet"></div>
-  <div style="text-align:center;margin-top:8px"><button class="chip" id="wkopen">📥 Munka beírása</button></div>
+  <div style="text-align:center;margin-top:8px"><button class="chip" id="wkopen">📥 Munka beírása</button> <button class="chip" id="wkclr">🗑 Összes munkanap törlése</button></div>
   <div id="wkbox" hidden style="margin-top:8px">
     <div hidden style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0"><span style="font-weight:600">Tartalék: hányadik sorban van az adat?</span><input type="number" id="wki" class="tin" style="width:70px" min="1" max="60"></div>
     <div class="hd" hidden style="margin-bottom:8px">Az app először a névből keresi meg Réka sorát. Ezt a számot csak akkor használja, ha a névből nem sikerül (a névsorban fentről számolva, egy személy N és É sora együtt egy sor).</div>
@@ -694,7 +694,6 @@ document.getElementById("nttest").onclick=async function(){
   L.push("Saját téma az adatbázisban: "+(typeof dbMe==="string"?(dbMe===mine?"egyezik ✓":"ELTÉR ✗"):"NINCS ✗"));
   L.push("A másik fél témája az adatbázisban: "+(typeof dbO==="string"?"megvan ✓":"NINCS ✗ (még nem kapcsolta be)"));
   L.push("A másik most bent van az appban: "+(pr&&ag>-8000&&ag<30000?"igen (ilyenkor nem küldünk neki)":"nem"));
-  if(typeof dbO==="string"){try{var r=await fetch("https://ntfy.sh/",{method:"POST",body:JSON.stringify({topic:dbO,title:"RetekRéka teszt",message:NAMES[me]+" tesztet küldött 💌",tags:["heart"]})});L.push("Tesztüzenet a másiknak: "+(r.ok?"elküldve ✓":"HIBA, HTTP "+r.status))}catch(e){L.push("Tesztüzenet: hálózati hiba ✗")}}
   var le=null;try{le=localStorage.getItem("rr_ntlog")}catch(e){}
   if(le)L.push("Utolsó éles küldés: "+le);
   alert(L.join("\n"))};
@@ -1107,6 +1106,12 @@ document.getElementById("wkp").onchange=document.getElementById("wki").onchange=
 document.getElementById("wkimgok").onclick=function(){var mv=document.getElementById("wkmonth").value,m=/^(\d{4})-(\d{2})$/.exec(mv);if(!m||!wkFound.length)return;
   document.getElementById("wkin").value=wkFound.map(function(d){return m[1]+"-"+m[2]+"-"+pad(d)}).join(", ");
   document.getElementById("wkgo").onclick();document.getElementById("wkres").textContent=document.getElementById("wkmsg").textContent};
+document.getElementById("wkclr").onclick=function(){
+  var ids=Object.keys(evs).filter(function(id){return evs[id]&&evs[id].txt==="munka"});
+  if(!ids.length){alert("Nincs bejelölt munkanap.");return}
+  if(!confirm("Törlöd az összes bejelölt munkanapot? ("+ids.length+" db)"))return;
+  var o={};ids.forEach(function(id){o[id]=null;delete evs[id]});
+  lastWrite=Date.now();if(base)remote("PATCH","ev",o).catch(function(){});renderEv()};
 document.getElementById("wkgo").onclick=function(){
   var m=document.getElementById("wkmsg"),toks=document.getElementById("wkin").value.split(/[\s,;]+/).filter(Boolean),add=0,skip=0,bad=0,seen={};
   toks.forEach(function(t,i){var y,mo,d,mm=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
